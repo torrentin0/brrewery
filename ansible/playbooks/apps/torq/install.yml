@@ -1,0 +1,133 @@
+---
+- hosts: localhost
+  connection: local
+  become: true
+  gather_facts: true
+  vars:
+    torq_bin: /usr/local/bin/torq
+    torq_port: 7477
+    torq_config_dir: "{{ brrewery_home }}/.config/torq"
+  roles:
+    - brrewery_user
+  tasks:
+    - name: Look up brrewery user home directory
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ brrewery_user }}"
+      register: brrewery_passwd
+
+    - name: Set brrewery home directory fact
+      ansible.builtin.set_fact:
+        brrewery_home: "{{ brrewery_passwd.ansible_facts.getent_passwd[brrewery_user][4] }}"
+
+    - name: Install Torq build dependencies
+      ansible.builtin.apt:
+        name:
+          - build-essential
+          - cmake
+          - curl
+          - git
+          - golang-go
+          - libssl-dev
+          - ninja-build
+          - pkg-config
+        state: present
+        update_cache: true
+
+    - name: Ensure Torq build directory exists
+      ansible.builtin.file:
+        path: /usr/local/src/torq
+        state: directory
+        mode: "0755"
+
+    - name: Fetch Torq source
+      ansible.builtin.git:
+        repo: https://github.com/autobrr/torq.git
+        dest: /usr/local/src/torq
+        version: main
+        depth: 1
+
+    - name: Build Torq and its libtorrent dependency
+      ansible.builtin.command: make build
+      args:
+        chdir: /usr/local/src/torq
+        creates: /usr/local/src/torq/bin/torq
+
+    - name: Install Torq binary
+      ansible.builtin.copy:
+        src: /usr/local/src/torq/bin/torq
+        dest: "{{ torq_bin }}"
+        mode: "0755"
+        remote_src: true
+
+    - name: Ensure Torq config directory exists
+      ansible.builtin.file:
+        path: "{{ torq_config_dir }}"
+        state: directory
+        owner: "{{ brrewery_user }}"
+        group: "{{ brrewery_group }}"
+        mode: "0750"
+
+    - name: Require brrewery user password for Torq WebAPI authentication
+      ansible.builtin.assert:
+        that:
+          - brrewery_user_password is defined
+          - brrewery_user_password | length > 0
+        fail_msg: brrewery_user_password must be supplied for Torq install
+
+    - name: Configure Torq WebAPI credentials and reverse proxy path
+      ansible.builtin.copy:
+        dest: "{{ torq_config_dir }}/config.toml"
+        owner: "{{ brrewery_user }}"
+        group: "{{ brrewery_group }}"
+        mode: "0600"
+        force: false
+        content: |
+          host = "127.0.0.1"
+          port = {{ torq_port }}
+          baseUrl = "/torq/"
+          logLevel = "INFO"
+          username = {{ brrewery_user | to_json }}
+          password = {{ brrewery_user_password | to_json }}
+      no_log: true
+
+    - name: Install Torq systemd template unit
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/torq@.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Torq service for %i
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Type=simple
+          User=%i
+          ExecStart={{ torq_bin }} --config /home/%i/.config/torq
+          Restart=on-failure
+          RestartSec=5
+
+          [Install]
+          WantedBy=multi-user.target
+      notify: Reload systemd
+
+    - name: Enable and start Torq for brrewery user
+      ansible.builtin.systemd:
+        name: "torq@{{ brrewery_user }}.service"
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Configure nginx reverse proxy for Torq
+      ansible.builtin.include_role:
+        name: brrewery_nginx_site
+      vars:
+        brrewery_app_id: torq
+        brrewery_app_web_path: /torq/
+        brrewery_app_upstream: http://127.0.0.1:{{ torq_port }}
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true

@@ -1,0 +1,72 @@
+---
+- hosts: localhost
+  connection: local
+  become: true
+  gather_facts: true
+  vars:
+    torq_bin: /usr/local/bin/torq
+    torq_port: 7477
+  roles:
+    - brrewery_user
+  tasks:
+    - name: Install Torq build dependencies
+      ansible.builtin.apt:
+        name:
+          - build-essential
+          - cmake
+          - curl
+          - git
+          - golang-go
+          - libssl-dev
+          - ninja-build
+          - pkg-config
+        state: present
+        update_cache: true
+
+    - name: Ensure Torq build directory exists
+      ansible.builtin.file:
+        path: /usr/local/src/torq
+        state: directory
+        mode: "0755"
+
+    - name: Update Torq source
+      ansible.builtin.git:
+        repo: https://github.com/autobrr/torq.git
+        dest: /usr/local/src/torq
+        version: main
+        depth: 1
+        force: true
+
+    - name: Build Torq and its libtorrent dependency
+      ansible.builtin.command: make build
+      args:
+        chdir: /usr/local/src/torq
+
+    - name: Install Torq binary
+      ansible.builtin.copy:
+        src: /usr/local/src/torq/bin/torq
+        dest: "{{ torq_bin }}"
+        mode: "0755"
+        remote_src: true
+      notify: Restart Torq
+
+    - name: Ensure Torq baseUrl is configured
+      ansible.builtin.lineinfile:
+        path: "/home/{{ brrewery_user }}/.config/torq/config.toml"
+        regexp: '^baseUrl\s*='
+        line: 'baseUrl = "/torq/"'
+      notify: Restart Torq
+
+    - name: Configure nginx reverse proxy for Torq
+      ansible.builtin.include_role:
+        name: brrewery_nginx_site
+      vars:
+        brrewery_app_id: torq
+        brrewery_app_web_path: /torq/
+        brrewery_app_upstream: http://127.0.0.1:{{ torq_port }}
+
+  handlers:
+    - name: Restart Torq
+      ansible.builtin.systemd:
+        name: "torq@{{ brrewery_user }}.service"
+        state: restarted

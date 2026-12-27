@@ -1,0 +1,11 @@
+id: torq
+name: Torq
+description: Experimental headless BitTorrent daemon with a qBittorrent compatible WebAPI
+category: download
+web_path: /torq/
+requires_account_password: true
+detection:
+  binaries:
+    - torq
+  systemd_user_units:
+    - "torq@{user}.service"
