@@ -1,0 +1,11 @@
+id: blabbrr
+name: blabbrr
+description: Experimental self-hosted IRC client that stays connected while your devices sleep
+category: tools
+web_path: /blabbrr/
+requires_account_password: true
+detection:
+  binaries:
+    - blabbrr
+  systemd_user_units:
+    - "blabbrr@{user}.service"

@@ -16,3 +16,7 @@ brrewery_app_strip_path_prefix: false
 # live features work through the proxy (e.g. Jellyfin's dashboard / SyncPlay /
 # remote control). Default off: existing apps render identically.
 brrewery_app_websocket: false
+# Disable response buffering for streaming endpoints.
+brrewery_app_proxy_buffering: true
+# Optional longer read timeout for long-lived app connections.
+brrewery_app_proxy_read_timeout: ""

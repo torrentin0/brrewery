@@ -1,0 +1,97 @@
+---
+- hosts: localhost
+  connection: local
+  become: true
+  gather_facts: true
+  vars:
+    blabbrr_port: 7478
+  roles:
+    - brrewery_user
+    - blabbrr_build
+  tasks:
+    - name: Look up brrewery user home directory
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ brrewery_user }}"
+      register: brrewery_passwd
+
+    - name: Set brrewery home directory fact
+      ansible.builtin.set_fact:
+        brrewery_home: "{{ brrewery_passwd.ansible_facts.getent_passwd[brrewery_user][4] }}"
+
+    - name: Ensure blabbrr data directory exists
+      ansible.builtin.file:
+        path: "{{ brrewery_home }}/.local/share/blabbrr"
+        state: directory
+        owner: "{{ brrewery_user }}"
+        group: "{{ brrewery_group }}"
+        mode: "0700"
+
+    - name: Require brrewery user password for blabbrr account
+      ansible.builtin.assert:
+        that:
+          - brrewery_user_password is defined
+          - brrewery_user_password | length >= 8
+        fail_msg: blabbrr requires a password of at least 8 characters
+
+    - name: Create blabbrr user matching brrewery admin
+      ansible.builtin.shell: |
+        set -euo pipefail
+        printf '%s\n' "$BRREWERY_USER_PASSWORD" | \
+          "{{ blabbrr_bin }}" create-user \
+            --username "{{ brrewery_user }}" \
+            --data-dir "{{ brrewery_home }}/.local/share/blabbrr"
+        touch "{{ brrewery_home }}/.local/share/blabbrr/.brrewery-user-created"
+      become: true
+      become_user: "{{ brrewery_user }}"
+      environment:
+        BRREWERY_USER_PASSWORD: "{{ brrewery_user_password }}"
+      args:
+        creates: "{{ brrewery_home }}/.local/share/blabbrr/.brrewery-user-created"
+      no_log: true
+
+    - name: Install blabbrr systemd template unit
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/blabbrr@.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=blabbrr service for %i
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Type=simple
+          User=%i
+          Environment=BLABBRR__LISTEN=127.0.0.1:{{ blabbrr_port }}
+          Environment=BLABBRR__DATA_DIR=%h/.local/share/blabbrr
+          ExecStart={{ blabbrr_bin }} serve --base-url=/blabbrr/ --secure-cookies
+          Restart=on-failure
+          RestartSec=5
+
+          [Install]
+          WantedBy=multi-user.target
+      notify: Reload systemd
+
+    - name: Enable and start blabbrr for brrewery user
+      ansible.builtin.systemd:
+        name: "blabbrr@{{ brrewery_user }}.service"
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Configure nginx reverse proxy for blabbrr
+      ansible.builtin.include_role:
+        name: brrewery_nginx_site
+      vars:
+        brrewery_app_id: blabbrr
+        brrewery_app_web_path: /blabbrr/
+        brrewery_app_upstream: http://127.0.0.1:{{ blabbrr_port }}
+        brrewery_app_websocket: true
+        brrewery_app_proxy_buffering: false
+        brrewery_app_proxy_read_timeout: 1h
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
