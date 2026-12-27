@@ -71,10 +71,16 @@
 - name: Install Rust stable toolchain
   ansible.builtin.command: /tmp/rustup-init -y --no-modify-path --profile minimal
   args:
-    creates: /root/.cargo/bin/rustup
+    creates: "{{ blabbrr_cargo_home }}/bin/rustup"
+  environment:
+    CARGO_HOME: "{{ blabbrr_cargo_home }}"
+    RUSTUP_HOME: "{{ blabbrr_rustup_home }}"
 
 - name: Install Rust WebAssembly target
-  ansible.builtin.command: /root/.cargo/bin/rustup target add wasm32-unknown-unknown
+  ansible.builtin.command: "{{ blabbrr_cargo_home }}/bin/rustup target add wasm32-unknown-unknown"
+  environment:
+    CARGO_HOME: "{{ blabbrr_cargo_home }}"
+    RUSTUP_HOME: "{{ blabbrr_rustup_home }}"
   changed_when: false
 
 - name: Ensure blabbrr source directory exists
@@ -96,7 +102,9 @@
   args:
     chdir: "{{ blabbrr_source_dir }}"
   environment:
-    PATH: /root/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    CARGO_HOME: "{{ blabbrr_cargo_home }}"
+    RUSTUP_HOME: "{{ blabbrr_rustup_home }}"
+    PATH: "{{ blabbrr_cargo_home }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 - name: Install blabbrr binary
   ansible.builtin.copy:

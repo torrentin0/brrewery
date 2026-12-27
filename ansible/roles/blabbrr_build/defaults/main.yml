@@ -1,2 +1,4 @@
 blabbrr_source_dir: /usr/local/src/blabbrr
 blabbrr_bin: /usr/local/bin/blabbrr
+blabbrr_cargo_home: /opt/brrewery/cargo
+blabbrr_rustup_home: /opt/brrewery/rustup
