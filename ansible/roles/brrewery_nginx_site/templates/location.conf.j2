@@ -7,6 +7,12 @@ location = {{ brrewery_app_web_path[:-1] }} {
 location ^~ {{ brrewery_app_web_path }} {
     include /etc/nginx/proxy.conf;
     proxy_set_header X-Forwarded-Host $http_host;
+{% if not brrewery_app_proxy_buffering | bool %}
+    proxy_buffering off;
+{% endif %}
+{% if brrewery_app_proxy_read_timeout | length > 0 %}
+    proxy_read_timeout {{ brrewery_app_proxy_read_timeout }};
+{% endif %}
 {% if brrewery_app_websocket | bool %}
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $http_connection;

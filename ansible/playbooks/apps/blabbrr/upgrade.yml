@@ -1,0 +1,26 @@
+---
+- hosts: localhost
+  connection: local
+  become: true
+  gather_facts: true
+  vars:
+    blabbrr_port: 7478
+  roles:
+    - brrewery_user
+    - blabbrr_build
+  tasks:
+    - name: Configure nginx reverse proxy for blabbrr
+      ansible.builtin.include_role:
+        name: brrewery_nginx_site
+      vars:
+        brrewery_app_id: blabbrr
+        brrewery_app_web_path: /blabbrr/
+        brrewery_app_upstream: http://127.0.0.1:{{ blabbrr_port }}
+        brrewery_app_websocket: true
+        brrewery_app_proxy_buffering: false
+        brrewery_app_proxy_read_timeout: 1h
+
+    - name: Restart blabbrr after upgrade
+      ansible.builtin.systemd:
+        name: "blabbrr@{{ brrewery_user }}.service"
+        state: restarted
