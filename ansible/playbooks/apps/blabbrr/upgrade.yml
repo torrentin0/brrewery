@@ -9,6 +9,38 @@
     - brrewery_user
     - blabbrr_build
   tasks:
+    - name: Look up brrewery user home directory
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ brrewery_user }}"
+      register: brrewery_passwd
+
+    - name: Set brrewery home directory fact
+      ansible.builtin.set_fact:
+        brrewery_home: "{{ brrewery_passwd.ansible_facts.getent_passwd[brrewery_user][4] }}"
+
+    - name: Install blabbrr systemd template unit
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/blabbrr@.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=blabbrr service for %i
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Type=simple
+          User=%i
+          Environment=BLABBRR__LISTEN=127.0.0.1:{{ blabbrr_port }}
+          Environment=BLABBRR__DATA_DIR={{ brrewery_home }}/.local/share/blabbrr
+          ExecStart={{ blabbrr_bin }} serve --base-url=/blabbrr/ --secure-cookies
+          Restart=on-failure
+          RestartSec=5
+
+          [Install]
+          WantedBy=multi-user.target
+
     - name: Configure nginx reverse proxy for blabbrr
       ansible.builtin.include_role:
         name: brrewery_nginx_site
@@ -24,3 +56,4 @@
       ansible.builtin.systemd:
         name: "blabbrr@{{ brrewery_user }}.service"
         state: restarted
+        daemon_reload: true

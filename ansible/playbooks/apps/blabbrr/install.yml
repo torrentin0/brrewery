@@ -64,7 +64,7 @@
           Type=simple
           User=%i
           Environment=BLABBRR__LISTEN=127.0.0.1:{{ blabbrr_port }}
-          Environment=BLABBRR__DATA_DIR=%h/.local/share/blabbrr
+          Environment=BLABBRR__DATA_DIR={{ brrewery_home }}/.local/share/blabbrr
           ExecStart={{ blabbrr_bin }} serve --base-url=/blabbrr/ --secure-cookies
           Restart=on-failure
           RestartSec=5
