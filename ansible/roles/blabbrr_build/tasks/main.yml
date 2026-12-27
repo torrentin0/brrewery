@@ -10,7 +10,6 @@
       - libssl-dev
       - make
       - nodejs
-      - npm
       - pkg-config
     state: present
     update_cache: true
